@@ -1,0 +1,965 @@
+import { useState } from 'react';
+import { Copy, Check, ChevronLeft, Github, FileCode, FolderOpen } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { Link } from 'react-router-dom';
+
+// ─── alle bronbestanden ───────────────────────────────────────────────────────
+
+const FILES = [
+  {
+    path: 'src/lib/bluetooth.js',
+    lang: 'javascript',
+    description: 'Web Bluetooth API wrapper — verbinden, verzenden, verbreken',
+    code: `// ================================================================
+// bluetooth.js — Web Bluetooth verbinding met ESP32-S3
+// ================================================================
+
+const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+
+let device         = null;
+let characteristic = null;
+let server         = null;
+
+/**
+ * Zoek naar het ESP32 apparaat en maak verbinding.
+ * @param {Function} onDisconnect - callback bij verbroken verbinding
+ * @returns {Promise<string>} - naam van het apparaat
+ */
+export async function connectBluetooth(onDisconnect) {
+  if (!navigator.bluetooth) {
+    throw new Error('bluetooth_not_supported');
+  }
+
+  device = await navigator.bluetooth.requestDevice({
+    filters:          [{ services: [SERVICE_UUID] }],
+    optionalServices: [SERVICE_UUID],
+  });
+
+  device.addEventListener('gattserverdisconnected', () => {
+    characteristic = null;
+    server         = null;
+    onDisconnect?.();
+  });
+
+  server         = await device.gatt.connect();
+  const service  = await server.getPrimaryService(SERVICE_UUID);
+  characteristic = await service.getCharacteristic(CHAR_UUID);
+
+  // Stuur meteen de huidige tijd als Unix timestamp
+  const unix = Math.floor(Date.now() / 1000);
+  const data = new TextEncoder().encode(JSON.stringify({ type: 'time', unix }));
+  await characteristic.writeValue(data);
+
+  return device.name ?? 'ESP32-S3';
+}
+
+/** Verbreek de BLE verbinding netjes. */
+export async function disconnectBluetooth() {
+  if (device?.gatt?.connected) device.gatt.disconnect();
+  device         = null;
+  characteristic = null;
+  server         = null;
+}
+
+/**
+ * Stuur een JSON-commando naar de ESP32.
+ * @param {object} command - bijv. { type: 'dial', index: 0, function: 'volume' }
+ */
+export async function sendCommand(command) {
+  if (!characteristic) {
+    console.warn('[BLE] Niet verbonden — commando genegeerd:', command);
+    return;
+  }
+  const data = new TextEncoder().encode(JSON.stringify(command));
+  await characteristic.writeValue(data);
+}
+
+/** @returns {boolean} true als er momenteel een actieve BLE verbinding is */
+export function isConnected() {
+  return device?.gatt?.connected ?? false;
+}`,
+  },
+  {
+    path: 'src/lib/translations.js',
+    lang: 'javascript',
+    description: 'Vertalingen voor NL / FR / EN / DE + useTranslation hook',
+    code: `// ================================================================
+// translations.js — meertalige UI teksten
+// ================================================================
+
+const translations = {
+  en: {
+    connect: "Connect",
+    connecting: "Connecting...",
+    connected: "Connected",
+    disconnect: "Disconnect",
+    searching: "Searching...",
+    language: "Language",
+    dialFunctions: "Dial Controls",
+    buttonFunctions: "Button Controls",
+    ledColor: "LED Strip Color",
+    selectFunction: "Select function",
+    volume: "PC Volume",
+    brightness: "Brightness",
+    zoom: "Zoom",
+    micVolume: "Mic Volume",
+    ledColor2: "LED Color",
+    muteVolume: "Mute Volume",
+    muteMic: "Mute Mic",
+    screenshot: "Screenshot",
+    openWebsite: "Open Website",
+    playPause: "Play/Pause",
+    enterUrl: "Enter URL...",
+    battery: "Battery",
+    espDisplay: "ESP32 Display",
+    noDevice: "No device connected",
+    dial: "Dial",
+    button: "Button",
+    send: "Send",
+    bluetoothNotSupported: "Bluetooth not supported in this browser",
+  },
+  nl: {
+    connect: "Verbind",
+    connecting: "Verbinden...",
+    connected: "Verbonden",
+    disconnect: "Verbreek",
+    searching: "Zoeken...",
+    language: "Taal",
+    dialFunctions: "Draaiknop Bediening",
+    buttonFunctions: "Knop Bediening",
+    ledColor: "LED Strip Kleur",
+    selectFunction: "Kies functie",
+    volume: "PC Volume",
+    brightness: "Helderheid",
+    zoom: "Inzoomen",
+    micVolume: "Mic Volume",
+    ledColor2: "LED Kleur",
+    muteVolume: "Volume Dempen",
+    muteMic: "Mic Dempen",
+    screenshot: "Schermafbeelding",
+    openWebsite: "Website Openen",
+    playPause: "Start/Stop",
+    enterUrl: "Voer URL in...",
+    battery: "Batterij",
+    espDisplay: "ESP32 Scherm",
+    noDevice: "Geen apparaat verbonden",
+    dial: "Draaiknop",
+    button: "Knop",
+    send: "Verstuur",
+    bluetoothNotSupported: "Bluetooth niet ondersteund in deze browser",
+  },
+  fr: {
+    connect: "Connecter",
+    connecting: "Connexion...",
+    connected: "Connecté",
+    disconnect: "Déconnecter",
+    searching: "Recherche...",
+    language: "Langue",
+    dialFunctions: "Contrôles Rotatifs",
+    buttonFunctions: "Contrôles Boutons",
+    ledColor: "Couleur Bande LED",
+    selectFunction: "Choisir fonction",
+    volume: "Volume PC",
+    brightness: "Luminosité",
+    zoom: "Zoom",
+    micVolume: "Volume Micro",
+    ledColor2: "Couleur LED",
+    muteVolume: "Couper Volume",
+    muteMic: "Couper Micro",
+    screenshot: "Capture d'écran",
+    openWebsite: "Ouvrir Site Web",
+    playPause: "Lecture/Pause",
+    enterUrl: "Entrez l'URL...",
+    battery: "Batterie",
+    espDisplay: "Écran ESP32",
+    noDevice: "Aucun appareil connecté",
+    dial: "Molette",
+    button: "Bouton",
+    send: "Envoyer",
+    bluetoothNotSupported: "Bluetooth non supporté dans ce navigateur",
+  },
+  de: {
+    connect: "Verbinden",
+    connecting: "Verbinden...",
+    connected: "Verbunden",
+    disconnect: "Trennen",
+    searching: "Suchen...",
+    language: "Sprache",
+    dialFunctions: "Drehregler Steuerung",
+    buttonFunctions: "Tasten Steuerung",
+    ledColor: "LED-Streifen Farbe",
+    selectFunction: "Funktion wählen",
+    volume: "PC Lautstärke",
+    brightness: "Helligkeit",
+    zoom: "Zoom",
+    micVolume: "Mikrofon Lautstärke",
+    ledColor2: "LED Farbe",
+    muteVolume: "Ton Stumm",
+    muteMic: "Mikrofon Stumm",
+    screenshot: "Bildschirmfoto",
+    openWebsite: "Website Öffnen",
+    playPause: "Start/Stopp",
+    enterUrl: "URL eingeben...",
+    battery: "Akku",
+    espDisplay: "ESP32 Bildschirm",
+    noDevice: "Kein Gerät verbunden",
+    dial: "Drehregler",
+    button: "Taste",
+    send: "Senden",
+    bluetoothNotSupported: "Bluetooth wird in diesem Browser nicht unterstützt",
+  },
+};
+
+/**
+ * Hook om vertaalsleutels op te zoeken.
+ * @param {'en'|'nl'|'fr'|'de'} lang
+ */
+export function useTranslation(lang) {
+  const t = (key) => translations[lang]?.[key] ?? translations.en[key] ?? key;
+  return { t };
+}
+
+export const languageNames = { en: "English", nl: "Nederlands", fr: "Français", de: "Deutsch" };
+export const languageFlags = { en: "🇬🇧", nl: "🇳🇱", fr: "🇫🇷", de: "🇩🇪" };`,
+  },
+  {
+    path: 'src/pages/Dashboard.jsx',
+    lang: 'jsx',
+    description: 'Hoofdpagina — Bluetooth, draaiknoppen, knoppen, kleurwiel, display',
+    code: `// ================================================================
+// Dashboard.jsx — hoofdpagina StreamDeck configuratie
+// ================================================================
+
+import { useState }       from 'react';
+import { Link }           from 'react-router-dom';
+import { Code2 }          from 'lucide-react';
+import { Button }         from "@/components/ui/button";
+import { useTranslation } from "@/lib/translations";
+import { motion }         from 'framer-motion';
+
+import Header          from "@/components/streamdeck/Header";
+import BluetoothConnect from "@/components/streamdeck/BluetoothConnect";
+import DialCard         from "@/components/streamdeck/DialCard";
+import ActionButton     from "@/components/streamdeck/ActionButton";
+import ColorWheel       from "@/components/streamdeck/ColorWheel";
+import ESP32Display     from "@/components/streamdeck/ESP32Display";
+
+// ─── helpers voor localStorage ────────────────────────────────
+
+const load = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+};
+
+// ─── component ────────────────────────────────────────────────
+
+export default function Dashboard() {
+  // taal
+  const [lang, setLang] = useState(() => localStorage.getItem('sd_lang') || 'nl');
+  const { t }           = useTranslation(lang);
+  const handleSetLang   = (l) => { setLang(l); localStorage.setItem('sd_lang', l); };
+
+  // verbinding
+  const [connected,   setConnected]   = useState(false);
+  const [deviceName,  setDeviceName]  = useState('');
+  const [batteryLevel]                = useState(78);
+
+  // configuratie (persistent via localStorage)
+  const [dialConfigs,   setDialConfigs]   = useState(() => load('sd_dials',  ['volume', 'brightness', 'ledColor2']));
+  const [buttonConfigs, setButtonConfigs] = useState(() => load('sd_btns',   ['muteVolume', 'muteMic', 'screenshot']));
+  const [selectedColor, setSelectedColor] = useState(() => localStorage.getItem('sd_color') || '#3b82f6');
+
+  // updaters
+  const updateDial = (i, val) => {
+    const updated = dialConfigs.map((v, idx) => idx === i ? val : v);
+    setDialConfigs(updated);
+    localStorage.setItem('sd_dials', JSON.stringify(updated));
+  };
+
+  const updateButton = (i, val) => {
+    const updated = buttonConfigs.map((v, idx) => idx === i ? val : v);
+    setButtonConfigs(updated);
+    localStorage.setItem('sd_btns', JSON.stringify(updated));
+  };
+
+  const updateColor = (c) => {
+    setSelectedColor(c);
+    localStorage.setItem('sd_color', c);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <Header lang={lang} setLang={handleSetLang} t={t} />
+
+      <main className="max-w-4xl mx-auto px-4 sm:px-8 py-6 space-y-8">
+        <BluetoothConnect
+          connected={connected}
+          setConnected={setConnected}
+          setDeviceName={setDeviceName}
+          t={t}
+        />
+
+        <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}>
+          <SectionTitle label={t('dialFunctions')} />
+          <div className="grid grid-cols-3 gap-3">
+            {dialConfigs.map((cfg, i) => (
+              <DialCard key={i} index={i} value={cfg} onChange={(val) => updateDial(i, val)} t={t} delay={0.2 + i * 0.05} />
+            ))}
+          </div>
+        </motion.section>
+
+        <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>
+          <SectionTitle label={t('buttonFunctions')} />
+          <div className="grid grid-cols-3 gap-3">
+            {buttonConfigs.map((cfg, i) => (
+              <ActionButton key={i} index={i} value={cfg} onChange={(val) => updateButton(i, val)} t={t} delay={0.35 + i * 0.05} />
+            ))}
+          </div>
+        </motion.section>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+          <ColorWheel selectedColor={selectedColor} setSelectedColor={updateColor} t={t} />
+          <ESP32Display
+            connected={connected} deviceName={deviceName}
+            dialConfigs={dialConfigs} buttonConfigs={buttonConfigs}
+            selectedColor={selectedColor} batteryLevel={batteryLevel} t={t}
+          />
+        </div>
+      </main>
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 pb-8">
+        <Link to="/esp32-code">
+          <Button variant="outline" className="w-full gap-2 border-border/50 bg-secondary/30 hover:bg-secondary/60 text-muted-foreground hover:text-foreground">
+            <Code2 className="w-4 h-4 text-primary" />
+            ESP32-S3 Firmware Code bekijken
+          </Button>
+        </Link>
+      </div>
+
+      <div className="fixed bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-primary/5 to-transparent pointer-events-none" />
+    </div>
+  );
+}
+
+function SectionTitle({ label }) {
+  return (
+    <div className="flex items-center gap-2 mb-4">
+      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border to-transparent" />
+      <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-[0.2em]">{label}</h2>
+      <div className="h-px flex-1 bg-gradient-to-r from-border via-transparent to-transparent" />
+    </div>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/Header.jsx',
+    lang: 'jsx',
+    description: 'Header met logo + taalkeuze dropdown',
+    code: `// ================================================================
+// Header.jsx — bovenbalk met logo en taalkeuze
+// ================================================================
+
+import { Globe, ChevronDown } from 'lucide-react';
+import { Button }             from "@/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { languageNames, languageFlags } from "@/lib/translations";
+
+export default function Header({ lang, setLang, t }) {
+  return (
+    <header className="flex items-center justify-between px-4 sm:px-8 py-4 border-b border-border/50 bg-card/50 backdrop-blur-xl sticky top-0 z-50">
+      <div className="flex items-center gap-3">
+        <div className="relative">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" className="text-white">
+              <rect x="2"  y="2"  width="8" height="8" rx="2" fill="currentColor" opacity="0.9" />
+              <rect x="14" y="2"  width="8" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="2"  y="14" width="8" height="8" rx="2" fill="currentColor" opacity="0.7" />
+              <rect x="14" y="14" width="8" height="8" rx="2" fill="currentColor" opacity="0.5" />
+            </svg>
+          </div>
+          <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-primary rounded-full border-2 border-card animate-pulse-glow" />
+        </div>
+        <div>
+          <h1 className="text-lg font-bold tracking-tight bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
+            StreamDeck
+          </h1>
+          <p className="text-[10px] font-mono text-muted-foreground tracking-widest uppercase">
+            ESP32-S3 Controller
+          </p>
+        </div>
+      </div>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="gap-2 bg-secondary/50 border-border/50 hover:bg-secondary">
+            <Globe className="w-4 h-4 text-primary" />
+            <span className="text-sm">{languageFlags[lang]} {languageNames[lang]}</span>
+            <ChevronDown className="w-3 h-3 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="bg-card border-border">
+          {Object.entries(languageNames).map(([code, name]) => (
+            <DropdownMenuItem
+              key={code}
+              onClick={() => setLang(code)}
+              className={\`gap-2 cursor-pointer \${lang === code ? 'bg-primary/10 text-primary' : ''}\`}
+            >
+              <span>{languageFlags[code]}</span>
+              <span>{name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/BluetoothConnect.jsx',
+    lang: 'jsx',
+    description: 'Verbindingsknop — zoekt, verbindt en verbreekt BLE',
+    code: `// ================================================================
+// BluetoothConnect.jsx — BLE verbindingsknop
+// ================================================================
+
+import { useState }           from 'react';
+import { Bluetooth, Loader2, Wifi } from 'lucide-react';
+import { Button }             from "@/components/ui/button";
+import { connectBluetooth, disconnectBluetooth } from "@/lib/bluetooth";
+import { motion }             from 'framer-motion';
+
+export default function BluetoothConnect({ connected, setConnected, setDeviceName, t }) {
+  const [loading, setLoading] = useState(false);
+
+  const handleConnect = async () => {
+    if (connected) {
+      await disconnectBluetooth();
+      setConnected(false);
+      setDeviceName('');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const name = await connectBluetooth(() => {
+        setConnected(false);
+        setDeviceName('');
+      });
+      setConnected(true);
+      setDeviceName(name);
+    } catch (err) {
+      if (err.message === 'bluetooth_not_supported') {
+        alert(t('bluetoothNotSupported'));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+      <Button
+        onClick={handleConnect}
+        disabled={loading}
+        className={\`w-full h-14 rounded-xl text-base font-semibold transition-all duration-300 \${
+          connected
+            ? 'bg-green-500/15 text-green-400 border border-green-500/30 hover:bg-red-500/15 hover:text-red-400 hover:border-red-500/30'
+            : 'bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20'
+        }\`}
+        variant="ghost"
+      >
+        {loading ? (
+          <><Loader2 className="w-5 h-5 mr-2 animate-spin" />{t('searching')}</>
+        ) : connected ? (
+          <><Wifi className="w-5 h-5 mr-2" />{t('connected')} — {t('disconnect')}</>
+        ) : (
+          <><Bluetooth className="w-5 h-5 mr-2" />{t('connect')}</>
+        )}
+      </Button>
+    </motion.div>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/DialCard.jsx',
+    lang: 'jsx',
+    description: 'Draaiknop kaart — icoon + functiekeuzelijst',
+    code: `// ================================================================
+// DialCard.jsx — configuratiekaart voor één potentiometer
+// ================================================================
+
+import { Volume2, Sun, ZoomIn, Mic, Palette } from 'lucide-react';
+import {
+  Select, SelectContent, SelectItem,
+  SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { motion }       from 'framer-motion';
+import { sendCommand }  from "@/lib/bluetooth";
+
+const DIAL_OPTIONS = [
+  { value: 'volume',    icon: Volume2, color: 'text-blue-400'   },
+  { value: 'brightness',icon: Sun,     color: 'text-yellow-400' },
+  { value: 'zoom',      icon: ZoomIn,  color: 'text-green-400'  },
+  { value: 'micVolume', icon: Mic,     color: 'text-red-400'    },
+  { value: 'ledColor2', icon: Palette, color: 'text-purple-400' },
+];
+
+export default function DialCard({ index, value, onChange, t, delay = 0 }) {
+  const selected  = DIAL_OPTIONS.find(o => o.value === value) ?? DIAL_OPTIONS[0];
+  const Icon      = selected.icon;
+
+  const handleChange = (val) => {
+    onChange(val);
+    sendCommand({ type: 'dial', index, function: val });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ delay }}
+      className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-secondary/40 border border-border/50 hover:border-primary/30 transition-all duration-300 group"
+    >
+      <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">
+        {t('dial')} {index + 1}
+      </p>
+
+      <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-secondary to-muted border-2 border-border/50 group-hover:border-primary/40 flex items-center justify-center transition-all duration-300 shadow-inner">
+        <div className="absolute inset-1 rounded-full bg-card flex items-center justify-center">
+          <Icon className={\`w-7 h-7 \${selected.color} transition-colors duration-300\`} />
+        </div>
+        <div className="absolute top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary/60" />
+      </div>
+
+      <Select value={value} onValueChange={handleChange}>
+        <SelectTrigger className="w-full h-9 text-xs bg-card/50 border-border/50">
+          <SelectValue placeholder={t('selectFunction')} />
+        </SelectTrigger>
+        <SelectContent className="bg-card border-border">
+          {DIAL_OPTIONS.map(opt => (
+            <SelectItem key={opt.value} value={opt.value} className="text-xs">
+              <div className="flex items-center gap-2">
+                <opt.icon className={\`w-3.5 h-3.5 \${opt.color}\`} />
+                <span>{t(opt.value)}</span>
+              </div>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </motion.div>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/ActionButton.jsx',
+    lang: 'jsx',
+    description: 'Touch-knop kaart — icoon, functiekeuzelijst, URL invoer',
+    code: `// ================================================================
+// ActionButton.jsx — configuratiekaart voor één touch sensor
+// ================================================================
+
+import { useState }           from 'react';
+import { VolumeX, MicOff, Monitor, Globe, Play } from 'lucide-react';
+import {
+  Select, SelectContent, SelectItem,
+  SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { Input }   from "@/components/ui/input";
+import { Button }  from "@/components/ui/button";
+import { motion }  from 'framer-motion';
+import { sendCommand } from "@/lib/bluetooth";
+
+const BTN_OPTIONS = [
+  { value: 'muteVolume', icon: VolumeX, color: 'text-blue-400',   bgColor: 'bg-blue-500/10'   },
+  { value: 'muteMic',    icon: MicOff,  color: 'text-red-400',    bgColor: 'bg-red-500/10'    },
+  { value: 'screenshot', icon: Monitor, color: 'text-green-400',  bgColor: 'bg-green-500/10'  },
+  { value: 'openWebsite',icon: Globe,   color: 'text-purple-400', bgColor: 'bg-purple-500/10' },
+  { value: 'playPause',  icon: Play,    color: 'text-yellow-400', bgColor: 'bg-yellow-500/10' },
+];
+
+export default function ActionButton({ index, value, onChange, t, delay = 0 }) {
+  const [url, setUrl] = useState('');
+
+  const selected = BTN_OPTIONS.find(o => o.value === value) ?? BTN_OPTIONS[0];
+  const Icon     = selected.icon;
+
+  const handleChange = (val) => {
+    onChange(val);
+    sendCommand({ type: 'button', index, function: val });
+  };
+
+  const handlePress = () => {
+    const cmd = { type: 'button_press', index, function: value };
+    if (value === 'openWebsite') cmd.url = url;
+    sendCommand(cmd);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ delay }}
+      className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-secondary/40 border border-border/50 hover:border-primary/30 transition-all duration-300 group"
+    >
+      <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">
+        {t('button')} {index + 1}
+      </p>
+
+      <button
+        onClick={handlePress}
+        className={\`w-20 h-20 rounded-2xl \${selected.bgColor} border-2 border-border/50 group-hover:border-primary/30 flex items-center justify-center transition-all duration-200 active:scale-90 hover:shadow-lg hover:shadow-primary/5\`}
+      >
+        <Icon className={\`w-7 h-7 \${selected.color}\`} />
+      </button>
+
+      <Select value={value} onValueChange={handleChange}>
+        <SelectTrigger className="w-full h-9 text-xs bg-card/50 border-border/50">
+          <SelectValue placeholder={t('selectFunction')} />
+        </SelectTrigger>
+        <SelectContent className="bg-card border-border">
+          {BTN_OPTIONS.map(opt => (
+            <SelectItem key={opt.value} value={opt.value} className="text-xs">
+              <div className="flex items-center gap-2">
+                <opt.icon className={\`w-3.5 h-3.5 \${opt.color}\`} />
+                <span>{t(opt.value)}</span>
+              </div>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {value === 'openWebsite' && (
+        <div className="flex w-full gap-1.5">
+          <Input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={t('enterUrl')}
+            className="h-8 text-xs bg-card/50 border-border/50"
+          />
+          <Button size="sm" className="h-8 px-3 text-xs" onClick={handlePress}>
+            {t('send')}
+          </Button>
+        </div>
+      )}
+    </motion.div>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/ColorWheel.jsx',
+    lang: 'jsx',
+    description: 'Canvas kleurwiel — stuurt LED kleur via BLE',
+    code: `// ================================================================
+// ColorWheel.jsx — kleurwiel voor LED strip
+// ================================================================
+
+import { useRef }       from 'react';
+import { Palette }      from 'lucide-react';
+import { motion }       from 'framer-motion';
+import { sendCommand }  from "@/lib/bluetooth";
+
+export default function ColorWheel({ selectedColor, setSelectedColor, t }) {
+  const canvasRef = useRef(null);
+
+  const drawColorWheel = (canvas) => {
+    if (!canvas) return;
+    canvasRef.current = canvas;
+    const ctx     = canvas.getContext('2d');
+    const cx      = canvas.width  / 2;
+    const cy      = canvas.height / 2;
+    const radius  = Math.min(cx, cy) - 4;
+
+    for (let angle = 0; angle < 360; angle++) {
+      const startAngle = (angle - 1) * Math.PI / 180;
+      const endAngle   = (angle + 1) * Math.PI / 180;
+
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0,   'white');
+      grad.addColorStop(0.5, \`hsl(\${angle}, 100%, 50%)\`);
+      grad.addColorStop(1,   \`hsl(\${angle}, 100%, 25%)\`);
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+  };
+
+  const handleClick = (e) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect  = canvas.getBoundingClientRect();
+    const x     = e.clientX - rect.left;
+    const y     = e.clientY - rect.top;
+    const [r, g, b] = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+    const hex   = \`#\${r.toString(16).padStart(2,'0')}\${g.toString(16).padStart(2,'0')}\${b.toString(16).padStart(2,'0')}\`;
+
+    setSelectedColor(hex);
+    sendCommand({ type: 'led_color', color: hex, r, g, b });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.4 }}
+      className="flex flex-col items-center gap-4"
+    >
+      <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <Palette className="w-4 h-4 text-primary" />
+        {t('ledColor')}
+      </div>
+
+      <div className="relative group">
+        <div className="absolute -inset-2 rounded-full bg-gradient-to-r from-red-500 via-green-500 to-blue-500 opacity-20 blur-xl group-hover:opacity-30 transition-opacity" />
+        <canvas
+          ref={drawColorWheel}
+          width={220} height={220}
+          onClick={handleClick}
+          className="relative rounded-full cursor-crosshair border-2 border-border/30 hover:border-primary/30 transition-colors"
+        />
+      </div>
+
+      <div className="flex items-center gap-3 px-4 py-2 rounded-xl bg-secondary/50 border border-border/50">
+        <div className="w-8 h-8 rounded-lg border-2 border-border shadow-inner" style={{ backgroundColor: selectedColor }} />
+        <span className="font-mono text-sm text-muted-foreground">{selectedColor.toUpperCase()}</span>
+      </div>
+    </motion.div>
+  );
+}`,
+  },
+  {
+    path: 'src/components/streamdeck/ESP32Display.jsx',
+    lang: 'jsx',
+    description: 'Gesimuleerd OLED scherm — toont tijd, batterij en functies',
+    code: `// ================================================================
+// ESP32Display.jsx — visuele weergave van het ESP32 OLED scherm
+// ================================================================
+
+import { useState, useEffect } from 'react';
+import { Monitor, Battery, Wifi } from 'lucide-react';
+import { motion } from 'framer-motion';
+
+export default function ESP32Display({ connected, deviceName, dialConfigs, buttonConfigs, selectedColor, batteryLevel, t }) {
+  const [time, setTime] = useState(new Date());
+
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const timeStr = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const dateStr = time.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.5 }}
+      className="flex flex-col items-center gap-3"
+    >
+      <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+        <Monitor className="w-4 h-4 text-primary" />
+        {t('espDisplay')}
+      </div>
+
+      <div className="relative">
+        <div className="absolute -inset-1 rounded-2xl bg-gradient-to-b from-zinc-600 to-zinc-800 shadow-2xl" />
+        <div className="relative w-72 h-48 rounded-xl bg-black overflow-hidden border border-zinc-700">
+          <div className="absolute inset-0 bg-gradient-to-b from-zinc-900/80 to-black p-3 flex flex-col">
+
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <Wifi className={\`w-3 h-3 \${connected ? 'text-green-400' : 'text-zinc-600'}\`} />
+                <span className="text-[9px] font-mono text-zinc-400">
+                  {connected ? deviceName : t('noDevice')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Battery className={\`w-3 h-3 \${batteryLevel > 20 ? 'text-green-400' : 'text-red-400'}\`} />
+                <span className="text-[9px] font-mono text-zinc-400">{batteryLevel}%</span>
+              </div>
+            </div>
+
+            <div className="text-center mb-2">
+              <p className="text-2xl font-bold font-mono text-white tracking-widest">{timeStr}</p>
+              <p className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">{dateStr}</p>
+            </div>
+
+            <div className="flex items-center justify-center gap-1.5 mb-2">
+              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: selectedColor, boxShadow: \`0 0 6px \${selectedColor}\` }} />
+              <span className="text-[8px] font-mono text-zinc-500">LED {selectedColor.toUpperCase()}</span>
+            </div>
+
+            <div className="flex-1 grid grid-cols-2 gap-1">
+              <div className="rounded-md bg-zinc-800/60 p-1.5">
+                <p className="text-[7px] font-mono text-primary/70 uppercase mb-0.5">Dials</p>
+                {dialConfigs.map((d, i) => (
+                  <p key={i} className="text-[8px] font-mono text-zinc-400 truncate">{i + 1}. {t(d)}</p>
+                ))}
+              </div>
+              <div className="rounded-md bg-zinc-800/60 p-1.5">
+                <p className="text-[7px] font-mono text-primary/70 uppercase mb-0.5">Buttons</p>
+                {buttonConfigs.map((b, i) => (
+                  <p key={i} className="text-[8px] font-mono text-zinc-400 truncate">{i + 1}. {t(b)}</p>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="absolute inset-0 bg-gradient-to-br from-white/5 via-transparent to-transparent pointer-events-none" />
+        </div>
+      </div>
+    </motion.div>
+  );
+}`,
+  },
+];
+
+// ─── copy knop component ──────────────────────────────────────────────────────
+
+function CopyButton({ text, size = 'sm' }) {
+  const [copied, setCopied] = useState(false);
+  const handle = () => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <Button size={size} variant="ghost" onClick={handle}
+      className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+      {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
+      {copied ? 'Gekopieerd!' : 'Kopieer'}
+    </Button>
+  );
+}
+
+// ─── code blok component ─────────────────────────────────────────────────────
+
+function CodeBlock({ file }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="rounded-xl border border-border/50 overflow-hidden">
+      <div
+        className="flex items-center justify-between px-4 py-3 bg-card/80 hover:bg-card cursor-pointer transition-colors"
+        onClick={() => setOpen(v => !v)}
+      >
+        <div className="flex items-center gap-3">
+          <FileCode className="w-4 h-4 text-primary shrink-0" />
+          <div>
+            <p className="font-mono text-sm text-foreground">{file.path.split('/').pop()}</p>
+            <p className="text-xs text-muted-foreground">{file.path}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+          <span className="hidden sm:inline text-xs text-muted-foreground">{file.description}</span>
+          <CopyButton text={file.code} />
+        </div>
+      </div>
+
+      {open && (
+        <div className="bg-zinc-950 overflow-auto max-h-[60vh]">
+          <pre className="p-4 text-xs font-mono text-zinc-300 leading-relaxed">
+            {file.code.split('\n').map((line, i) => (
+              <div key={i} className="flex gap-4 hover:bg-white/[0.02] px-1 rounded">
+                <span className="select-none text-zinc-700 w-8 text-right shrink-0">{i + 1}</span>
+                <span className={
+                  line.trim().startsWith('//') ? 'text-zinc-500 italic' :
+                  /^import |^export /.test(line) ? 'text-blue-400' :
+                  /const |let |function |=>/.test(line) ? 'text-purple-300' :
+                  'text-zinc-300'
+                }>{line || ' '}</span>
+              </div>
+            ))}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── hoofdpagina ─────────────────────────────────────────────────────────────
+
+export default function GitHubExport() {
+  const allCode = FILES.map(f => `// ${'='.repeat(60)}\n// ${f.path}\n// ${'='.repeat(60)}\n\n${f.code}`).join('\n\n\n');
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <div className="sticky top-0 z-50 border-b border-border/50 bg-card/80 backdrop-blur-xl px-4 sm:px-8 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link to="/">
+            <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-foreground">
+              <ChevronLeft className="w-4 h-4" />
+              Terug
+            </Button>
+          </Link>
+          <div className="flex items-center gap-2">
+            <Github className="w-5 h-5 text-primary" />
+            <h1 className="font-semibold text-sm sm:text-base">Website Broncode — GitHub Export</h1>
+          </div>
+        </div>
+        <CopyButton text={allCode} size="default" />
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 space-y-4">
+        {/* Uitleg */}
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
+          <p className="text-sm font-semibold text-primary flex items-center gap-2">
+            <Github className="w-4 h-4" /> Hoe te gebruiken
+          </p>
+          <ol className="text-xs text-muted-foreground space-y-1 list-decimal list-inside">
+            <li>Maak een nieuw GitHub repository aan (bijv. <code className="text-primary/80">streamdeck-controller</code>)</li>
+            <li>Kopieer elk bestand naar het juiste pad in je project</li>
+            <li>Zorg dat <code className="text-primary/80">package.json</code> de dependencies bevat (React, Vite, Tailwind, Framer Motion, Lucide)</li>
+            <li>Run <code className="text-primary/80">npm install</code> en <code className="text-primary/80">npm run dev</code></li>
+          </ol>
+        </div>
+
+        {/* Bestandsstructuur */}
+        <div className="rounded-xl border border-border/50 bg-card/50 p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <FolderOpen className="w-4 h-4 text-primary" />
+            <p className="text-sm font-semibold">Bestandsstructuur</p>
+          </div>
+          <pre className="text-xs font-mono text-muted-foreground leading-relaxed">
+{`streamdeck-controller/
+├── src/
+│   ├── lib/
+│   │   ├── bluetooth.js          ← BLE communicatie
+│   │   └── translations.js       ← NL/FR/EN/DE vertalingen
+│   ├── components/
+│   │   └── streamdeck/
+│   │       ├── Header.jsx        ← Bovenbalk + taalkeuze
+│   │       ├── BluetoothConnect.jsx
+│   │       ├── DialCard.jsx      ← Potentiometer kaart
+│   │       ├── ActionButton.jsx  ← Touch sensor kaart
+│   │       ├── ColorWheel.jsx    ← LED kleurwiel
+│   │       └── ESP32Display.jsx  ← Gesimuleerd scherm
+│   └── pages/
+│       ├── Dashboard.jsx         ← Hoofdpagina
+│       └── ESP32Code.jsx         ← Arduino firmware viewer
+└── package.json`}
+          </pre>
+        </div>
+
+        {/* Bestanden */}
+        <div className="space-y-3">
+          <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
+            {FILES.length} bestanden — klik om code te tonen
+          </p>
+          {FILES.map(file => (
+            <CodeBlock key={file.path} file={file} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
